@@ -8,82 +8,125 @@
 -- ----------------------------------------------------------------------------
 -- SECTION 1: ROLE-BASED ACCESS CONTROL (RBAC) & USER PRIVILEGES
 -- ----------------------------------------------------------------------------
--- Drop existing roles/users if re-running (idempotency check)
-DROP ROLE IF EXISTS 'db_admin_role', 'staff_clerk_role', 'public_user_role';
-DROP USER IF EXISTS 'admin_user'@'localhost', 'clerk_user'@'localhost', 'public_user'@'localhost';
+USE `cscy3200_01_grp_group3`;
 
--- Create Roles
-CREATE ROLE 'db_admin_role';
-CREATE ROLE 'staff_clerk_role';
-CREATE ROLE 'public_user_role';
+CREATE ROLE IF NOT EXISTS 'manager', 'employee', 'menu_reader';
 
--- Grant Privileges to Roles
--- 1. Administrative Role: Full schema access
-GRANT ALL PRIVILEGES ON *.* TO 'db_admin_role' WITH GRANT OPTION;
+GRANT ALL PRIVILEGES ON `cscy3200\_01\_grp\_group3`.*
+    TO 'manager' WITH GRANT OPTION;
 
--- 2. Staff Clerk Role: Read/Write access on operational tables, limited administrative rights
--- GRANT SELECT, INSERT, UPDATE ON database_name.table_name TO 'staff_clerk_role';
+GRANT SELECT ON `cscy3200_01_grp_group3`.MENU_ITEM
+    TO 'employee', 'menu_reader';
 
--- 3. Public User Role: Read-only access restricted to specific views or non-sensitive tables
--- GRANT SELECT ON database_name.view_name TO 'public_user_role';
+GRANT SELECT ON `cscy3200_01_grp_group3`.CATEGORY
+    TO 'employee', 'menu_reader';
 
--- Create Users and Assign Roles
-CREATE USER 'admin_user'@'localhost' IDENTIFIED BY 'AdminPass123!';
-CREATE USER 'clerk_user'@'localhost' IDENTIFIED BY 'ClerkPass123!';
-CREATE USER 'public_user'@'localhost' IDENTIFIED BY 'PublicPass123!';
+GRANT SELECT, INSERT (CustomerID, EmployeeID, OrderDateTime), UPDATE (Status)
+    ON `cscy3200_01_grp_group3`.CUSTOMER_ORDER TO 'employee';
 
--- Grant Roles to Users and Set Default Roles
-GRANT 'db_admin_role' TO 'admin_user'@'localhost';
-GRANT 'staff_clerk_role' TO 'clerk_user'@'localhost';
-GRANT 'public_user_role' TO 'public_user'@'localhost';
+GRANT SELECT, INSERT (OrderID, MenuItemID, Quantity, UnitPrice), UPDATE (Quantity)
+    ON `cscy3200_01_grp_group3`.ORDER_ITEM TO 'employee';
 
-SET DEFAULT ROLE ALL TO 'admin_user'@'localhost', 'clerk_user'@'localhost', 'public_user'@'localhost';
+CREATE USER IF NOT EXISTS 'admin'@'localhost' IDENTIFIED BY RANDOM PASSWORD;
+CREATE USER IF NOT EXISTS 'employee'@'localhost' IDENTIFIED BY RANDOM PASSWORD;
+CREATE USER IF NOT EXISTS 'takealookaround'@'localhost' IDENTIFIED BY RANDOM PASSWORD;
 
-FLUSH PRIVILEGES;
+GRANT 'manager' TO 'admin'@'localhost';
+GRANT 'employee' TO 'employee'@'localhost';
+GRANT 'menu_reader' TO 'takealookaround'@'localhost';
+
+SET DEFAULT ROLE 'manager' TO 'admin'@'localhost';
+SET DEFAULT ROLE 'employee' TO 'employee'@'localhost';
+SET DEFAULT ROLE 'menu_reader' TO 'takealookaround'@'localhost';
 
 -- ----------------------------------------------------------------------------
 -- SECTION 2: DATA PRIVACY & MASKED VIEWS
 -- ----------------------------------------------------------------------------
--- Example: Masking sensitive customer/citizen contact data for public/clerk access
--- CREATE OR REPLACE VIEW vw_masked_user_directory AS
--- SELECT 
---     user_id,
---     first_name,
---     CONCAT(LEFT(last_name, 1), '***') AS masked_last_name,
---     CONCAT('***-***-', RIGHT(phone_number, 4)) AS masked_phone,
---     CONCAT(LEFT(email, 2), '***@***.com') AS masked_email
--- FROM Users;
+-- Example: Masking sensitive customer/citizen contact data for public/clerk access\
+CREATE OR REPLACE VIEW v_customer_masked AS
+SELECT
+   CustomerID,
+   CONCAT(FirstName, ' ', LEFT(LastName, 1), '.') AS DisplayName
+FROM CUSTOMER;
 
--- GRANT SELECT ON database_name.vw_masked_user_directory TO 'public_user_role';
+GRANT SELECT ON `cscy3200_01_grp_group3`.v_customer_masked TO 'employee';
 
 -- ----------------------------------------------------------------------------
 -- SECTION 3: SECONDARY INDEXING & QUERY PERFORMANCE TUNING
 -- ----------------------------------------------------------------------------
 -- Step 3.1: Profile Query Performance BEFORE Indexing
--- Run EXPLAIN or EXPLAIN ANALYZE on high-frequency search queries
--- EXPLAIN ANALYZE
--- SELECT * FROM main_table WHERE filter_column = 'value' AND status = 'Active';
+-- Before indexing, run the three EXPLAIN queries on the freshly seeded db. Save output for report.
 
 -- Step 3.2: Create Composite Secondary Indexes
--- CREATE INDEX idx_table_filter_status ON main_table (filter_column, status);
+CREATE INDEX idx_order_customer_date
+   ON CUSTOMER_ORDER (CustomerID, OrderDateTime);
+
+CREATE INDEX idx_order_status_date
+   ON CUSTOMER_ORDER (Status, OrderDateTime);
+
+CREATE INDEX idx_payment_method_date
+   ON PAYMENT (PaymentMethod, PaymentDateTime);
 
 -- Step 3.3: Profile Query Performance AFTER Indexing
 -- EXPLAIN ANALYZE
 -- SELECT * FROM main_table WHERE filter_column = 'value' AND status = 'Active';
 
+-- A. Customer orders by date
+EXPLAIN FORMAT=TREE
+SELECT OrderID, OrderDateTime, Status
+FROM CUSTOMER_ORDER
+WHERE CustomerID = 1
+   AND OrderDateTime >= '2026-11-09'
+   AND OrderDateTime < '2026-11-10'
+ORDER BY OrderDateTime;
+
+-- B. Pending order queue
+EXPLAIN FORMAT=TREE
+SELECT OrderID, OrderDateTime
+FROM CUSTOMER_ORDER
+WHERE Status = 'Pending'
+ORDER BY OrderDateTime;
+
+-- C. Cash payments by date
+EXPLAIN FORMAT=TREE
+SELECT OrderID, Amount, PaymentDateTime
+FROM PAYMENT
+WHERE PaymentMethod = 'Cash'
+   AND PaymentDateTime >= '2026-11-12'
+   AND PaymentDateTime < '2026-11-13'
+ORDER BY PaymentDateTime;
+
 -- ----------------------------------------------------------------------------
 -- SECTION 4: CONCURRENCY SIMULATION & DISASTER RECOVERY CHECKLIST
 -- ----------------------------------------------------------------------------
 /*
-WORKBENCH CONCURRENCY SIMULATION INSTRUCTIONS:
-1. Open Connection Tab #1 (Session A) as admin_user.
-2. Open Connection Tab #2 (Session B) as clerk_user.
-3. Session A: START TRANSACTION; SELECT * FROM main_table WHERE id = 1 FOR UPDATE;
-4. Session B: START TRANSACTION; UPDATE main_table SET status = 'Locked' WHERE id = 1;
-   (Observe Session B waiting for lock timeout).
-5. Session A: COMMIT; (Observe Session B immediately acquiring lock and executing).
+WORKBENCH CONCURRENCY TEST
+We used db_project (Session A) and db_project_b (Session B)
+with the same school login.
 
-DISASTER RECOVERY / BACKUP COMMAND (Execute via Terminal / mysqldump):
-$ mysqldump -u root -p --routines --triggers --events database_name > database_backup.sql
-$ mysql -u root -p database_name < database_backup.sql
+Session A:
+START TRANSACTION;
+SELECT OrderID, Status
+FROM cscy3200_01_grp_group3.CUSTOMER_ORDER
+WHERE OrderID = 4
+FOR UPDATE;
+
+Session B, while A holds the lock:
+START TRANSACTION;
+UPDATE cscy3200_01_grp_group3.CUSTOMER_ORDER
+SET Status = 'Cancelled'
+WHERE OrderID = 4 AND Status = 'Pending';
+
+Once B is waiting, run COMMIT; in A.
+After B reports one row changed, run ROLLBACK; in B.
+
+DISASTER RECOVERY
+Export command used in Windows Command Prompt, with connection details replaced:
+mysqldump -h HOST -P 3306 -u USERNAME -p --no-tablespaces --single-transaction --set-gtid-purged=OFF --triggers --events --result-file=database_backup_no_routines.sql cscy3200_01_grp_group3
+
+Planned restore into a separate, empty database:
+mysql -h RESTORE_HOST -u RESTORE_USER -p drink_shop_restore_test < database_backup_no_routines.sql
+
+Restore verification is pending. The school account received Error 1044
+when attempting to create the restore database.
 */
