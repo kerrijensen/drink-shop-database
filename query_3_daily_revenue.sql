@@ -1,4 +1,5 @@
 -- QUERY 3
+-- Daily and cumulative revenue
 SELECT
     DATE(p.PaymentDateTime) AS Pay_Date,
     SUM(p.Amount) AS DailyRevenue,
