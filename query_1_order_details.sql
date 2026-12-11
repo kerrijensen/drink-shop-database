@@ -1,4 +1,5 @@
 -- QUERY 1
+-- Order details, drinks, customers, and payments 
 SELECT
     co.OrderID,
     CONCAT(c.FirstName, ' ', c.LastName) AS CustomerName,
