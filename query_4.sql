@@ -1,63 +1,48 @@
 -- QUERY 4
 -- Project-defined target: payment recorded within 180 seconds. (3 mins)
 -- Measures order-to-payment time, not drink preparation time.
+-- returns one row per employee and customer type
 
-SELECT
-    e.EmployeeID,
-    CONCAT(e.FirstName, ' ', e.LastName) AS EmployeeName,
-    COUNT(*) AS CompletedOrders,
-
-    SUM(CASE
-        WHEN p.PaymentID IS NOT NULL
-         AND TIMESTAMPDIFF(
-             SECOND, co.OrderDateTime, p.PaymentDateTime
-         ) BETWEEN 0 AND 180
-        THEN 1 ELSE 0
-    END) AS WithinTarget,
-
-    SUM(CASE
-        WHEN TIMESTAMPDIFF(
+WITH OrderTiming AS (
+    SELECT
+        e.EmployeeID,
+        CONCAT(e.FirstName, ' ', e.LastName) AS EmployeeName,
+        CASE
+            WHEN c.EmployeeID IS NULL THEN 'Regular customer'
+            ELSE 'Employee customer'
+        END AS CustomerType,
+        p.PaymentID,
+        TIMESTAMPDIFF(
             SECOND, co.OrderDateTime, p.PaymentDateTime
-        ) > 180
-        THEN 1 ELSE 0
-    END) AS LatePayments, -- greater than 180 sec
-
-    SUM(CASE
-        WHEN p.PaymentID IS NULL
-        THEN 1 ELSE 0
-    END) AS MissingPayments, -- no matching payments exists
-
-    SUM(CASE
-        WHEN p.PaymentDateTime < co.OrderDateTime
-        THEN 1 ELSE 0
-    END) AS InvalidPaymentTimes, -- payment time is earlier than order time
-
+        ) AS PaymentSeconds
+    FROM EMPLOYEE AS e
+    JOIN CUSTOMER_ORDER AS co
+        ON co.EmployeeID = e.EmployeeID
+    JOIN CUSTOMER AS c
+        ON c.CustomerID = co.CustomerID
+    LEFT JOIN PAYMENT AS p
+        ON p.OrderID = co.OrderID
+    WHERE co.Status = 'Completed'
+)
+SELECT
+    EmployeeID,
+    EmployeeName,
+    CustomerType,
+    COUNT(*) AS CompletedOrders,
+    SUM(CASE WHEN PaymentSeconds BETWEEN 0 AND 180 THEN 1 ELSE 0 END)
+        AS WithinTarget,
+    SUM(CASE WHEN PaymentSeconds > 180 THEN 1 ELSE 0 END)
+        AS LatePayments,
+    SUM(CASE WHEN PaymentID IS NULL THEN 1 ELSE 0 END)
+        AS MissingPayments,
+    SUM(CASE WHEN PaymentSeconds < 0 THEN 1 ELSE 0 END)
+        AS InvalidPaymentTimes,
     ROUND(
-        100.0 * SUM(CASE
-            WHEN p.PaymentID IS NOT NULL
-             AND TIMESTAMPDIFF( -- payment time minus order time
-                 SECOND, co.OrderDateTime, p.PaymentDateTime
-             ) BETWEEN 0 AND 180
-            THEN 1 ELSE 0
-        END) / COUNT(*),
+        100.0 * SUM(
+            CASE WHEN PaymentSeconds BETWEEN 0 AND 180 THEN 1 ELSE 0 END
+        ) / COUNT(*),
         2
     ) AS WithinTargetPercentage
-
-FROM EMPLOYEE AS e
-INNER JOIN CUSTOMER_ORDER AS co
-    ON e.EmployeeID = co.EmployeeID
-INNER JOIN CUSTOMER AS c
-    ON co.CustomerID = c.CustomerID
-LEFT JOIN PAYMENT AS p
-    ON co.OrderID = p.OrderID
-
-WHERE co.Status = 'Completed' -- doesn't keep pending or cancelled orders
-
-GROUP BY -- one row / employee 
-    e.EmployeeID,
-    e.FirstName,
-    e.LastName
-
-ORDER BY
-    WithinTargetPercentage DESC,
-    e.EmployeeID;
+FROM OrderTiming
+GROUP BY EmployeeID, EmployeeName, CustomerType
+ORDER BY WithinTargetPercentage DESC, EmployeeID, CustomerType;
