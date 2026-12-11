@@ -5,7 +5,7 @@ SELECT
     CONCAT(c.FirstName, ' ', c.LastName) AS CustomerName,
     co.OrderDateTime,
     co.Status,
-    m.Name as DrinkName,
+    m.Name AS DrinkName,
     oi.Quantity,
     oi.UnitPrice,
     oi.Quantity * oi.UnitPrice AS LineTotal,
