@@ -1,4 +1,5 @@
 -- query 5
+-- Customer loyalty and earned rewards
 -- buy five drinks (customer only), get one free (regular, non-employee customers only)
 -- not by transaction, but by number of drinks purchased
 -- Count positive-price drinks on completed orders with a cash or card payment.
