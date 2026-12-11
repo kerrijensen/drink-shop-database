@@ -1,6 +1,8 @@
 -- QUERY 6
 -- View of pending orders and their items 
-CREATE OR REPLACE VIEW do_live_order_tracking AS
+CREATE OR REPLACE
+SQL SECURITY INVOKER
+VIEW do_live_order_tracking AS
 SELECT
 	co.OrderID,
 	CONCAT(c.FirstName, ' ', c.LastName) AS CustomerName,
