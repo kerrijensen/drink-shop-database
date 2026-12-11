@@ -1,4 +1,5 @@
 -- QUERY 2
+-- Ranks drinks by revenue within each category
 SELECT
     c.CategoryName,
     m.Name AS DrinkName,
