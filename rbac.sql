@@ -1,4 +1,4 @@
--- Connie did this. It makes Role Based Access Control. I have no clue if it works or not
+-- Connie did this. It makes Role Based Access Control.
 
 --Creates the users
 CREATE USER 'admin';
