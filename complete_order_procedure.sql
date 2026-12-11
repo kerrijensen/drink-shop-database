@@ -95,3 +95,8 @@ BEGIN
 END$$
 
 DELIMITER ;
+
+-- Test: Reject a missing order.
+-- Expected: 51001, 'Order does not exist.'
+CALL sp_complete_order(NULL, 'Cash', @status_code, @message);
+SELECT @status_code AS StatusCode, @message AS Message;
