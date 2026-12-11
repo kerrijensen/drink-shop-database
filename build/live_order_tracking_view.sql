@@ -1,5 +1,7 @@
 -- QUERY 6
 -- View of pending orders and their items 
+-- Uses INVOKER security so access follows the 
+-- permissions of the account querying the view.
 CREATE OR REPLACE
 SQL SECURITY INVOKER
 VIEW do_live_order_tracking AS
