@@ -1,6 +1,9 @@
 -- query 5
--- buy five drinks (customer only), get one free
+-- buy five drinks (customer only), get one free (regular, non-employee customers only)
 -- not by transaction, but by number of drinks purchased
+-- Count positive-price drinks on completed orders with a cash or card payment.
+
+-- updated for final to include four tables
 
 WITH CustomerPurchases AS (
     SELECT
@@ -11,8 +14,12 @@ WITH CustomerPurchases AS (
     LEFT JOIN CUSTOMER_ORDER AS co
         ON co.CustomerID = c.CustomerID
         AND co.Status = 'Completed'
+    LEFT JOIN PAYMENT AS p
+        ON p.OrderID = co.OrderID
+        AND p.Amount > 0
+        AND p.PaymentMethod IN ('Cash', 'Card')
     LEFT JOIN ORDER_ITEM AS oi
-        ON oi.OrderID = co.OrderID
+        ON oi.OrderID = p.OrderID
         AND oi.UnitPrice > 0
     WHERE c.EmployeeID IS NULL
     GROUP BY c.CustomerID
@@ -37,4 +44,4 @@ SELECT
     SUM(DrinkRevenue) AS TotalDrinkRevenue
 FROM CustomerRewards
 GROUP BY RewardStatus
-ORDER BY TotalDrinkRevenue DESC;
+ORDER BY TotalDrinkRevenue DESC, RewardStatus;
