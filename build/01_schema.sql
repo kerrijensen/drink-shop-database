@@ -1,6 +1,6 @@
 -- Reset project tables before rebuilding.
 -- This deletes existing records in these seven tables.
-
+DROP TABLE IF EXISTS ORDER_STATUS_AUDIT;
 DROP TABLE IF EXISTS PAYMENT;
 DROP TABLE IF EXISTS ORDER_ITEM;
 DROP TABLE IF EXISTS CUSTOMER_ORDER;
@@ -128,4 +128,13 @@ CREATE TABLE PAYMENT (
         REFERENCES CUSTOMER_ORDER(OrderID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE
+);
+
+-- Stores a historical record of order status changes.
+CREATE TABLE ORDER_STATUS_AUDIT (
+    AuditID INT AUTO_INCREMENT PRIMARY KEY,
+    OrderID INT NOT NULL,
+    OldStatus VARCHAR(20) NOT NULL,
+    NewStatus VARCHAR(20) NOT NULL,
+    ChangedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
