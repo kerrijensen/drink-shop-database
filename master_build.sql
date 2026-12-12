@@ -480,6 +480,11 @@ ORDER BY OrderDateTime, OrderID, DrinkName;
 -- 1. Table Row Counts Verification
 SELECT 'Entities' AS Category, COUNT(*) AS Record_Count FROM ParentTable;
 
+-- Verify stored procedure error handling
+-- Expected: 51001, 'Order does not exist'
+CALL sp_complete_order(NULL, 'Cash', @status_code, @message);
+SELECT @status_code AS StatusCode, @message AS Message;
+
 -- 2. Call Stored Procedure Test
 -- CALL sp_sample_proc(...);
 
