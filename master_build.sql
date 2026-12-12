@@ -19,6 +19,9 @@ SET SQL_MODE = 'STRICT_TRANS_TABLES,NO_ENGINE_SUBTITUTION';
 -- Reset project tables before rebuilding.
 -- This deletes existing records in these seven tables.
 
+-- Reset project tables before rebuilding.
+-- This deletes existing records in these seven tables.
+DROP TABLE IF EXISTS ORDER_STATUS_AUDIT;
 DROP TABLE IF EXISTS PAYMENT;
 DROP TABLE IF EXISTS ORDER_ITEM;
 DROP TABLE IF EXISTS CUSTOMER_ORDER;
@@ -146,9 +149,16 @@ CREATE TABLE PAYMENT (
         REFERENCES CUSTOMER_ORDER(OrderID)
         ON DELETE RESTRICT
         ON UPDATE CASCADE
-);.
+);
 
-SET FOREIGN_KEY_CHECKS = 1;
+-- Stores a historical record of order status changes.
+CREATE TABLE ORDER_STATUS_AUDIT (
+    AuditID INT AUTO_INCREMENT PRIMARY KEY,
+    OrderID INT NOT NULL,
+    OldStatus VARCHAR(20) NOT NULL,
+    NewStatus VARCHAR(20) NOT NULL,
+    ChangedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
 -- ----------------------------------------------------------------------------
 -- SECTION 3: MOCK DATA SEEDING
@@ -451,10 +461,21 @@ DELIMITER ;
 -- ----------------------------------------------------------------------------
 -- SECTION 6: AUTOMATED AUDIT & VALIDATION TRIGGERS
 -- ----------------------------------------------------------------------------
-DELIMITER //
+-- Automatically log changes to order status.
+DROP TRIGGER IF EXISTS we_like_money;
+DROP TRIGGER IF EXISTS audit_order_status;
 
--- CREATE TRIGGER ...
-//
+DELIMITER $$
+
+CREATE TRIGGER audit_order_status
+AFTER UPDATE ON CUSTOMER_ORDER
+FOR EACH ROW
+BEGIN
+    IF OLD.Status <> NEW.Status THEN
+        INSERT INTO ORDER_STATUS_AUDIT (OrderID, OldStatus, NewStatus)
+        VALUES (NEW.OrderID, OLD.Status, NEW.Status);
+    END IF;
+END$$
 
 DELIMITER ;
 
@@ -484,6 +505,11 @@ SELECT 'Entities' AS Category, COUNT(*) AS Record_Count FROM ParentTable;
 -- Expected: 51001, 'Order does not exist'
 CALL sp_complete_order(NULL, 'Cash', @status_code, @message);
 SELECT @status_code AS StatusCode, @message AS Message;
+
+-- Verify audit table initialization
+-- Expected: 0 records following a clean build
+SELECT COUNT(*) AS AuditCount
+FROM ORDER_STATUS_AUDIT;
 
 -- 2. Call Stored Procedure Test
 -- CALL sp_sample_proc(...);
