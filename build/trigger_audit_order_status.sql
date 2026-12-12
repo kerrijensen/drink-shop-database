@@ -1,12 +1,5 @@
-CREATE TABLE IF NOT EXISTS ORDER_STATUS_AUDIT (
-    AuditID INT AUTO_INCREMENT PRIMARY KEY,
-    OrderID INT NOT NULL,
-    OldStatus VARCHAR(20) NOT NULL,
-    NewStatus VARCHAR(20) NOT NULL,
-    ChangedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-) ENGINE = InnoDB;
+-- Automatically log changes to order status.
 
--- Remove the earlier version so each status change is logged once.
 DROP TRIGGER IF EXISTS we_like_money;
 DROP TRIGGER IF EXISTS audit_order_status;
 
@@ -23,12 +16,3 @@ BEGIN
 END$$
 
 DELIMITER ;
-
--- CREATE TRIGGER we_like_money
--- on DATABASE
--- FOR CREATE_TABLE, DROP_TABLE
--- AS
--- BEGIN
--- 	PRINT 'Stop messing with our stuff please';
--- 	ROLLBACK;
--- END;
