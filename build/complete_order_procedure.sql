@@ -72,6 +72,10 @@ BEGIN
         WHERE CustomerID = v_customer_id
           AND EmployeeID IS NOT NULL
     ) THEN
+        -- Apply free employee drink pricing
+        UPDATE ORDER_ITEM
+        SET UnitPrice = 0.00
+        WHERE OrderID = p_order_id;
         SET v_amount = 0.00;
         SET v_payment_method = 'Employee';
     ELSEIF p_payment_method IS NULL
