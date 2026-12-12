@@ -479,6 +479,29 @@ END$$
 
 DELIMITER ;
 
+-- Prevent deletion of employees with pending orders
+DROP TRIGGER IF EXISTS active_order;
+
+DELIMITER $$
+
+CREATE TRIGGER active_order
+BEFORE DELETE ON EMPLOYEE
+FOR EACH ROW
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM CUSTOMER_ORDER
+        WHERE EmployeeID = OLD.EmployeeID
+          AND Status = 'Pending'
+    ) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MYSQL_ERRNO = 51005,
+                MESSAGE_TEXT = 'Cannot delete an employee with a pending order.';
+    END IF;
+END$$
+
+DELIMITER ;
+
 -- ----------------------------------------------------------------------------
 -- SECTION 7: DBA SECURITY, RBAC & ROLES
 -- ----------------------------------------------------------------------------
@@ -510,6 +533,21 @@ SELECT @status_code AS StatusCode, @message AS Message;
 -- Expected: 0 records following a clean build
 SELECT COUNT(*) AS AuditCount
 FROM ORDER_STATUS_AUDIT;
+
+-- Verify both automated triggers are installed
+SHOW TRIGGERS;
+
+-- Verify role privileges.
+SHOW GRANTS FOR 'group3_db_admin_role';
+SHOW GRANTS FOR 'group3_staff_clerk_role';
+SHOW GRANTS FOR 'group3_public_user_role';
+
+-- Verify effective user permissions.
+SHOW GRANTS FOR 'group3_clerk_user'@'localhost'
+USING 'group3_staff_clerk_role';
+
+SHOW GRANTS FOR 'group3_public_user'@'localhost'
+USING 'group3_public_user_role';
 
 -- 2. Call Stored Procedure Test
 -- CALL sp_sample_proc(...);
