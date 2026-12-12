@@ -11,16 +11,13 @@
 -- Preserve the schema and its assigned permissions.
 USE cscy3200_01_grp_group3;
 
-SET SQL_MODE = 'STRICT_TRANS_TABLES,NO_ENGINE_SUBTITUTION';
+SET SQL_MODE = 'STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION';
 
 -- ----------------------------------------------------------------------------
 -- SECTION 2: 3NF RELATIONAL SCHEMA DDL
 -- ----------------------------------------------------------------------------
 -- Reset project tables before rebuilding.
--- This deletes existing records in these seven tables.
-
--- Reset project tables before rebuilding.
--- This deletes existing records in these seven tables.
+-- This deletes existing records in these eight tables.
 DROP TABLE IF EXISTS ORDER_STATUS_AUDIT;
 DROP TABLE IF EXISTS PAYMENT;
 DROP TABLE IF EXISTS ORDER_ITEM;
@@ -356,9 +353,12 @@ INNER JOIN ORDER_ITEM AS oi ON co.OrderID = oi.OrderID
 INNER JOIN MENU_ITEM AS menu ON oi.MenuItemID = menu.MenuItemID
 WHERE co.Status = 'Pending';
 
-SELECT *
-FROM do_live_order_tracking
-ORDER BY OrderDateTime, OrderID, DrinkName;
+-- Provide limited customer information to employees.
+CREATE OR REPLACE SQL SECURITY DEFINER VIEW v_customer_masked AS
+SELECT
+    CustomerID,
+    CONCAT(FirstName, ' ', LEFT(LastName, 1), '.') AS DisplayName
+FROM CUSTOMER;
 
 -- ----------------------------------------------------------------------------
 -- SECTION 5: STORED PROCEDURES & ACID TRANSACTIONS
@@ -505,14 +505,91 @@ DELIMITER ;
 -- ----------------------------------------------------------------------------
 -- SECTION 7: DBA SECURITY, RBAC & ROLES
 -- ----------------------------------------------------------------------------
--- DROP ROLE IF EXISTS 'app_admin', 'app_staff', 'app_user';
--- CREATE ROLE 'app_admin', 'app_staff', 'app_user';
--- GRANT ...
+-- Role-Based Access Control (RBAC)
+-- Implements least-privilege permissions.
+-- Requires administrative privileges to execute.
 
+-- Create roles.
+CREATE ROLE IF NOT EXISTS 'group3_db_admin_role';
+CREATE ROLE IF NOT EXISTS 'group3_staff_clerk_role';
+CREATE ROLE IF NOT EXISTS 'group3_public_user_role';
+
+-- Manager: full project database access.
+GRANT ALL PRIVILEGES ON cscy3200_01_grp_group3.*
+TO 'group3_db_admin_role';
+
+-- Employee: read menu and category information.
+GRANT SELECT ON cscy3200_01_grp_group3.CATEGORY
+TO 'group3_staff_clerk_role';
+
+GRANT SELECT ON cscy3200_01_grp_group3.MENU_ITEM
+TO 'group3_staff_clerk_role';
+
+-- Employee: access masked customer information.
+GRANT SELECT ON cscy3200_01_grp_group3.v_customer_masked
+TO 'group3_staff_clerk_role';
+
+-- Employee: view and create orders.
+GRANT SELECT, INSERT ON cscy3200_01_grp_group3.CUSTOMER_ORDER
+TO 'group3_staff_clerk_role';
+
+GRANT SELECT, INSERT, UPDATE ON cscy3200_01_grp_group3.ORDER_ITEM
+TO 'group3_staff_clerk_role';
+
+-- Employee: complete checkout through the stored procedure.
+GRANT EXECUTE ON PROCEDURE cscy3200_01_grp_group3.sp_complete_order
+TO 'group3_staff_clerk_role';
+
+-- Public: read menu and category information only.
+GRANT SELECT ON cscy3200_01_grp_group3.CATEGORY
+TO 'group3_public_user_role';
+
+GRANT SELECT ON cscy3200_01_grp_group3.MENU_ITEM
+TO 'group3_public_user_role';
+
+-- Create demonstration accounts with generated passwords.
+CREATE USER IF NOT EXISTS 'group3_admin_user'@'localhost'
+IDENTIFIED BY RANDOM PASSWORD;
+
+CREATE USER IF NOT EXISTS 'group3_clerk_user'@'localhost'
+IDENTIFIED BY RANDOM PASSWORD;
+
+CREATE USER IF NOT EXISTS 'group3_public_user'@'localhost'
+IDENTIFIED BY RANDOM PASSWORD;
+
+-- Assign roles to users.
+GRANT 'group3_db_admin_role'
+TO 'group3_admin_user'@'localhost';
+
+GRANT 'group3_staff_clerk_role'
+TO 'group3_clerk_user'@'localhost';
+
+GRANT 'group3_public_user_role'
+TO 'group3_public_user'@'localhost';
+
+-- Activate assigned roles upon login.
+SET DEFAULT ROLE 'group3_db_admin_role'
+TO 'group3_admin_user'@'localhost';
+
+SET DEFAULT ROLE 'group3_staff_clerk_role'
+TO 'group3_clerk_user'@'localhost';
+
+SET DEFAULT ROLE 'group3_public_user_role'
+TO 'group3_public_user'@'localhost';
 -- ----------------------------------------------------------------------------
 -- SECTION 8: SECONDARY INDEXES & PERFORMANCE TUNING
 -- ----------------------------------------------------------------------------
--- CREATE INDEX idx_sample ON TableName(ColumnName);
+-- Optimize customer order history queries.
+CREATE INDEX idx_order_customer_date
+    ON CUSTOMER_ORDER (CustomerID, OrderDateTime);
+
+-- Optimize the pending order queue.
+CREATE INDEX idx_order_status_date
+    ON CUSTOMER_ORDER (Status, OrderDateTime);
+
+-- Optimize payment method and date-range queries.
+CREATE INDEX idx_payment_method_date
+    ON PAYMENT (PaymentMethod, PaymentDateTime);
 
 -- ----------------------------------------------------------------------------
 -- SECTION 9: INTEGRATION VERIFICATION & SYSTEM DEMONSTRATION
@@ -521,8 +598,29 @@ DELIMITER ;
 SELECT *
 FROM do_live_order_tracking
 ORDER BY OrderDateTime, OrderID, DrinkName;
+
+-- Verify masked customer information.
+SELECT *
+FROM v_customer_masked
+ORDER BY CustomerID;
+
 -- 1. Table Row Counts Verification
-SELECT 'Entities' AS Category, COUNT(*) AS Record_Count FROM ParentTable;
+-- Verify seeded table row counts.
+SELECT 'CATEGORY' AS TableName, COUNT(*) AS RecordCount FROM CATEGORY
+UNION ALL
+SELECT 'MENU_ITEM', COUNT(*) FROM MENU_ITEM
+UNION ALL
+SELECT 'EMPLOYEE', COUNT(*) FROM EMPLOYEE
+UNION ALL
+SELECT 'CUSTOMER', COUNT(*) FROM CUSTOMER
+UNION ALL
+SELECT 'CUSTOMER_ORDER', COUNT(*) FROM CUSTOMER_ORDER
+UNION ALL
+SELECT 'ORDER_ITEM', COUNT(*) FROM ORDER_ITEM
+UNION ALL
+SELECT 'PAYMENT', COUNT(*) FROM PAYMENT
+UNION ALL
+SELECT 'ORDER_STATUS_AUDIT', COUNT(*) FROM ORDER_STATUS_AUDIT;
 
 -- Verify stored procedure error handling
 -- Expected: 51001, 'Order does not exist'
@@ -549,8 +647,40 @@ USING 'group3_staff_clerk_role';
 SHOW GRANTS FOR 'group3_public_user'@'localhost'
 USING 'group3_public_user_role';
 
--- 2. Call Stored Procedure Test
--- CALL sp_sample_proc(...);
+-- Verify composite secondary indexes.
+SELECT TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX, COLUMN_NAME
+FROM INFORMATION_SCHEMA.STATISTICS
+WHERE TABLE_SCHEMA = DATABASE()
+  AND INDEX_NAME IN (
+      'idx_order_customer_date',
+      'idx_order_status_date',
+      'idx_payment_method_date'
+  )
+ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX;
 
--- 3. Execution Plan Verification
-EXPLAIN FORMAT=TREE SELECT * FROM ParentTable WHERE status = 'Active';
+-- A. Customer orders by date
+EXPLAIN FORMAT=TREE
+SELECT OrderID, OrderDateTime, Status
+FROM CUSTOMER_ORDER
+WHERE CustomerID = 1
+   AND OrderDateTime >= '2026-11-09'
+   AND OrderDateTime < '2026-11-10'
+ORDER BY OrderDateTime;
+
+-- B. Pending order queue
+EXPLAIN FORMAT=TREE
+SELECT OrderID, OrderDateTime
+FROM CUSTOMER_ORDER
+WHERE Status = 'Pending'
+ORDER BY OrderDateTime;
+
+-- C. Cash payments by date
+EXPLAIN FORMAT=TREE
+SELECT OrderID, Amount, PaymentDateTime
+FROM PAYMENT
+WHERE PaymentMethod = 'Cash'
+   AND PaymentDateTime >= '2026-11-12'
+   AND PaymentDateTime < '2026-11-13'
+ORDER BY PaymentDateTime;
+
+
