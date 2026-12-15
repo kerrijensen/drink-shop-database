@@ -43,6 +43,30 @@ Update the database name to match your testing environment before execution. Adm
 
 The master build was tested using MySQL 8 and zyBooks MySQL Sandbox. Administrative privileges are required for certain operations, including trigger and role creation, depending on server configuration. 
 
+## Example Query Results
+
+The following examples use the sample data included in the master build script.
+
+### Drink Revenue Ranking
+
+Ranks drinks by revenue within each category using multi-table joins,
+aggregation, and the DENSE_RANK() window function. 
+
+![Drink Revenue Ranking](images/drink_revenue_results.png)
+
+### Daily and Cumulative Revenue
+
+Calculates daily sales and running revenue totals using SQL window functions.
+
+![Daily Revenue](images/daily_revenue_results.png)
+
+### Live Order Tracking
+
+Displays pending customer orders, menu items, and quantities to help
+employees track orders that still need to be prepared. 
+
+![Live Order Tracking](images/live_order_tracking_results.png)
+
 ## Contributors
 
 - Kerri Jensen
